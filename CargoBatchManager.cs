@@ -401,8 +401,10 @@ namespace ProfControl
 
         // 组内严格按配置顺序轮转进车：01 → 02 → 03 → 04 → 01 …，某条放不下才跳过它顺延；
         // 整组都没有余量时才使用下一组（例如 01~04 装满后才用 05）。
-        string SelectDropPocketKey(CargoMoveBatch batch, TaskInfo info)
+        string SelectDropPocketKey(CargoMoveBatch batch, TaskInfo info, out int selectedGroup, out int nextIndex)
         {
+            selectedGroup = 0;
+            nextIndex = 0;
             var groups = GetBatchDropGroups(batch);
             for (var groupIndex = 0; groupIndex < groups.Count; groupIndex++)
             {
@@ -416,13 +418,8 @@ namespace ProfControl
                     if (AvailableDropCount(key) <= 0) continue;
                     info.DropPocketKey = key;
                     if (!PrepareEntrances(info) || !ReserveDropCapacity(info)) continue;
-                    batch.DropGroupRotation[groupIndex] = (index + 1) % group.Count;
-                    // 只在真正跨组时输出一次，避免逐件刷屏。
-                    if (groupIndex > lastTracedDropGroupIndex)
-                    {
-                        lastTracedDropGroupIndex = groupIndex;
-                        Tools.trace($"[卸货目标] 前 {groupIndex} 组已装满，改用第 {groupIndex + 1} 组巷道 {batch.TargetPocketNames[batch.TargetPocketKeys.IndexOf(key)]}");
-                    }
+                    selectedGroup = groupIndex;
+                    nextIndex = (index + 1) % group.Count;
                     return key;
                 }
             }
@@ -491,7 +488,7 @@ namespace ProfControl
             };
             // 按卸货并行组选择目标：同组多巷道同时卸货，整组装满后才转下一组；
             // 在途预留计入容量，通行锁忙不代表没有容量。
-            if (string.IsNullOrEmpty(SelectDropPocketKey(batch, info)))
+            if (string.IsNullOrEmpty(SelectDropPocketKey(batch, info, out var dropGroup, out var nextDropIndex)))
             {
                 SetCargoItemWaiting(item, "所有目标巷道均无可用容量或配置异常，等待重新检查");
                 return;
@@ -509,6 +506,12 @@ namespace ProfControl
             info.LockPickPocketKey = item.SourcePocketKey;
             PocketLocks[item.SourcePocketKey] = info;
             TaskInfos.Add(info);
+            batch.DropGroupRotation[dropGroup] = nextDropIndex;
+            if (dropGroup > lastTracedDropGroupIndex)
+            {
+                lastTracedDropGroupIndex = dropGroup;
+                Tools.trace($"[卸货目标] 前 {dropGroup} 组已装满，改用第 {dropGroup + 1} 组巷道 {batch.TargetPocketNames[batch.TargetPocketKeys.IndexOf(info.DropPocketKey)]}");
+            }
             item.ExecutionSteps.Add(info);
             item.ExecutionTaskId = info.TaskId;
             item.AssignedDropPocketKey = info.DropPocketKey;
@@ -570,7 +573,8 @@ namespace ProfControl
                 {
                     batch.Status = CargoBatchStatus.Completed;
                     batch.CompletedTime = DateTime.Now;
-                    Tools.trace($"[批次完成] {batch.MoveType}：{batch.SourceScopeId} → {batch.TargetScopeId}，全部 {batch.TotalCount} 项已完成，车辆已续接任务或回到停车位。批次编号：{batch.BatchId}");
+                    var elapsedSeconds = (batch.CompletedTime.Value - batch.CreatedTime).TotalSeconds;
+                    Tools.trace($"[批次完成] {batch.MoveType}：{batch.SourceScopeId} → {batch.TargetScopeId}，全部 {batch.TotalCount} 项已完成，车辆已续接任务或回到停车位。总用时 {elapsedSeconds:F1} 秒，批次编号：{batch.BatchId}");
                     foreach (var finished in batch.Items.OrderBy(i => i.PickSequence))
                         Tools.trace($"[搬运结果] 第{finished.PickSequence}项，货物 {finished.CargoName}/{finished.CargoTag}：取货位 {finished.SourceMark} → 卸货位 {finished.AssignedDropMark}，执行车辆 {finished.AssignedAgv}");
                 }

@@ -60,18 +60,18 @@ namespace ProfControl
             // 初始化商品车：编号、站点。
 //            AddCargo("000001", "71");
 //            AddCargo("000002", "72");
-            AddCargo("000003", "67");
-            AddCargo("000004", "68");
-            AddCargo("000005", "58");
-            AddCargo("000006", "59");
-            AddCargo("000007", "54");
-            AddCargo("000008", "55");
-            AddCargo("000009", "44");
-            AddCargo("000010", "45");
-            AddCargo("000011", "40");
-            AddCargo("000012", "41");
-            AddCargo("000013", "36");
-            AddCargo("000014", "37");
+            // AddCargo("000003", "67");
+            // AddCargo("000004", "68");
+            // AddCargo("000005", "58");
+            // AddCargo("000006", "59");
+            // AddCargo("000007", "54");
+            // AddCargo("000008", "55");
+            // AddCargo("000009", "44");
+            // AddCargo("000010", "45");
+            // AddCargo("000011", "40");
+            // AddCargo("000012", "41");
+            // AddCargo("000013", "36");
+            // AddCargo("000014", "37");
             AddCargo("000015", "24");
             AddCargo("000016", "25");
             AddCargo("000017", "15");
@@ -79,15 +79,15 @@ namespace ProfControl
             AddCargo("000019", "32");
             AddCargo("000020", "8");
 //            AddCargo("000021", "73");
-            AddCargo("000022", "69");
-            AddCargo("000023", "60");
-            AddCargo("000024", "56");
-            AddCargo("000025", "46");
-            AddCargo("000026", "42");
-            AddCargo("000027", "38");
-            AddCargo("000028", "26");
-            AddCargo("000029", "21");
-            AddCargo("000030", "10");
+            // AddCargo("000022", "69");
+            // AddCargo("000023", "60");
+            // AddCargo("000024", "56");
+            // AddCargo("000025", "46");
+            // AddCargo("000026", "42");
+            // AddCargo("000027", "38");
+            // AddCargo("000028", "26");
+            // AddCargo("000029", "21");
+            // AddCargo("000030", "10");
             TraceCargoLocations();
 
             //用于显示小车执行的任务类型及相关类型下的机器人状态
