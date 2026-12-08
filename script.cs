@@ -45,6 +45,10 @@ namespace ProfControl
         Dictionary<string, TaskInfo> PocketLocks = new Dictionary<string, TaskInfo>();
         Dictionary<string, Queue<TaskInfo>> PendingClearanceBatches = new Dictionary<string, Queue<TaskInfo>>();
 
+        // 🚦 出库令牌：同一时刻只允许一台车从停车区出发，保证派单顺序与起步顺序一致。
+        IAgv ParkingStartToken;
+        TaskInfo ParkingStartTokenTask;
+
         #region Init
 
         public void Init()

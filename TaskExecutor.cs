@@ -19,6 +19,7 @@ namespace ProfControl
             UpdateDelayedLockReleases();
             UpdateExitLockReleases();
             UpdateParkingTrips();
+            UpdateParkingStartToken();
 
             foreach (var info in TaskInfos
                 .Where(t => t.Status != TaskStatus.Finished).ToList())

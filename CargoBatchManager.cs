@@ -502,10 +502,23 @@ namespace ProfControl
                 SetCargoItemWaiting(item, "等待可用车辆");
                 return;
             }
+            // 出库串行：这台车要从停车位出发，但上一台还没驶出停车区，本轮先不派，
+            // 否则两台车会同时起步，后派的车可能先动，派单顺序就失去意义。
+            if (ParkingStartToken != null && IsParkedAtSlot(agv))
+            {
+                info.DropCapacityReserved = false;
+                SetCargoItemWaiting(item, "等待上一台车驶出停车区");
+                return;
+            }
             info.WorkAgv = agv;
             info.LockPickPocketKey = item.SourcePocketKey;
             PocketLocks[item.SourcePocketKey] = info;
             TaskInfos.Add(info);
+            if (IsParkedAtSlot(agv))
+            {
+                ParkingStartToken = agv;
+                ParkingStartTokenTask = info;
+            }
             batch.DropGroupRotation[dropGroup] = nextDropIndex;
             if (dropGroup > lastTracedDropGroupIndex)
             {

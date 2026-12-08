@@ -100,7 +100,47 @@ namespace ProfControl
             foreach (var lane in parkingLanes.Where(l => l.Owner == info.WorkAgv).ToList())
                 DelayParkingLaneRelease(lane, info.WorkAgv);
             parkedAgvs.Remove(info.WorkAgv);
+            // 车已驶出停车区并开始前往取货巷道入口，下一台车此时才允许出库。
+            if (ParkingStartToken == info.WorkAgv) ReleaseParkingStartToken("已驶出停车区");
             MoveStage(info, info.ParkingResumeMark, info.ParkingResumeStatus);
+        }
+
+        // 车辆是否仍停在停车位（含入口兼作停车位的最外侧库位）。
+        bool IsParkedAtSlot(IAgv agv)
+        {
+            return agv != null && parkingLanes.Any(l => l.Slots.Contains(ParkingPosition(agv)));
+        }
+
+        // 出库令牌兜底：任务结束、待核对、车辆已离开停车位或等待超时都释放，
+        // 避免令牌泄漏导致整批停止派车。
+        const double ParkingStartTokenTimeoutSeconds = 10;
+
+        void ReleaseParkingStartToken(string reason)
+        {
+            var agv = ParkingStartToken;
+            if (agv == null) return;
+            ParkingStartToken = null;
+            ParkingStartTokenTask = null;
+            Tools.trace($"[出库令牌] AGV={agv.Name} 释放：{reason}");
+        }
+
+        void UpdateParkingStartToken()
+        {
+            var agv = ParkingStartToken;
+            if (agv == null) return;
+            var task = ParkingStartTokenTask;
+            if (task == null || task.Status == TaskStatus.Finished || task.Status == TaskStatus.NeedsReview)
+            {
+                ReleaseParkingStartToken(task == null ? "任务已丢失" : task.Status.ToString());
+                return;
+            }
+            if (!IsParkedAtSlot(agv))
+            {
+                ReleaseParkingStartToken("已离开停车位");
+                return;
+            }
+            if ((DateTime.Now - task.StateTime).TotalSeconds >= ParkingStartTokenTimeoutSeconds)
+                ReleaseParkingStartToken("等待出库超时");
         }
 
         bool TryPark(IAgv agv)
