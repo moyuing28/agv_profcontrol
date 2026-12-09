@@ -348,12 +348,15 @@ namespace ProfControl
         }
 
         // 实机只认动作完成反馈，不以延时兜底；新动作的反馈复位由VDA对接层负责。
+        // 完成反馈还需匹配本次下发的站点动作类型，避免沿用上一动作遗留的 FINISHED 结果。
         bool StationActionFinished(TaskInfo info)
         {
             if (info.WorkAgv == null) return false;
             if (completedStationActions.Contains(info)) return true;
             if (SimulateStationActions) return StateTimeout(info);
-            return info.WorkAgv.GetValue<string>("ActionState") == "FINISHED";
+            var action = info.WorkAgv.GetValue<string>("staAction");
+            return info.WorkAgv.GetValue<string>("ActionState") == "FINISHED" &&
+                   info.WorkAgv.GetValue<string>("ActionType") == action;
         }
         bool StateTimeout(TaskInfo info)
         {

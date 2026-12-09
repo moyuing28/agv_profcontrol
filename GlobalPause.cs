@@ -160,7 +160,8 @@ namespace ProfControl
             if (completedStationActions.Contains(saved.Task) ||
                 (SimulateStationActions
                     ? (DateTime.UtcNow - saved.ActionStarted.Value).TotalSeconds >= PickDropDelay
-                    : saved.Agv.GetValue<string>("ActionState") == "FINISHED"))
+                    : (saved.Agv.GetValue<string>("ActionState") == "FINISHED" &&
+                       saved.Agv.GetValue<string>("ActionType") == saved.Agv.GetValue<string>("staAction"))))
             {
                 saved.ActionCompleted = true;
                 completedStationActions.Add(saved.Task);

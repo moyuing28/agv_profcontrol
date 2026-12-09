@@ -179,7 +179,7 @@ else
 
 点到点取放前及完成反馈时复核货物、预约、锁、No-hole 和未来客户保护；反馈成功才同步库存及进度。指令异常或归属不符进入 `NeedsReview`，不自动释放尚需核对的资源或重复派发；客户已完成的状态不因车辆收尾异常撤销。
 
-`SimulateStationActions = true` 时，取货、放货和入口重定位按 `PickDropDelay`（当前 10 秒）仿真；false 时等待 `ActionState == "FINISHED"`，无延时成功兜底。入口重定位仿真计时从车辆到达入口、进入 `InitPosition` 开始。
+`SimulateStationActions = true` 时，取货、放货和入口重定位按 `PickDropDelay`（当前 10 秒）仿真；false 时等待 `ActionState == "FINISHED"` 且 `ActionType` 与下发的 `staAction` 一致，无延时成功兜底。入口重定位仿真计时从车辆到达入口、进入 `InitPosition` 开始。
 
 实机对接层应在新动作开始时更新／复位 ActionState，避免沿用上一动作结果。当前脚本通过 `MoveToOtherArea` 同步软件货物归属，对接层不应重复转移；软件校验不等于实物检测。路线执行、路口冲突和安全避障依赖宿主及车辆控制系统。
 
