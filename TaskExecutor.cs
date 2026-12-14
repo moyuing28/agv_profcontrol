@@ -523,13 +523,24 @@ namespace ProfControl
             MoveStage(info, mark, status);
         }
 
-        // 最外侧库位同时作为入口时，直接下发 drop；深处库位仍先做入口检测。
+        // 入口（最外侧库位）及入口往内第一个库位直接下发 drop；更深处库位仍先做入口检测。
+        // 实机 detectObject 完成后车辆会自动前移到下一坐标，入口往内第二个库位再走
+        // detectObject → 导航会与自动前移叠加，因此与入口库位一样直接 drop。
         void MoveToDrop(TaskInfo info)
         {
-            if (info.ToMark == info.DropEntranceMark)
+            if (DirectDropFromEntrance(info))
                 MoveStage(info, info.ToMark, "drop", TaskStatus.GoDrop);
             else
                 MoveStage(info, info.DropEntranceMark, "detectObject", TaskStatus.GoDropEntrance);
+        }
+
+        // 判断卸货位是否紧邻入口：入口库位本身，或入口往内第一个库位（Slots 深处→入口排列时的倒数第二位）。
+        bool DirectDropFromEntrance(TaskInfo info)
+        {
+            if (info.ToMark == info.DropEntranceMark) return true;
+            var pocket = GetCargoPocket(info.DropPocketKey);
+            return pocket != null && pocket.Slots.Count >= 2 &&
+                info.ToMark == pocket.Slots[pocket.Slots.Count - 2].Mark;
         }
 
         // 单纯移动只下发目的地，不设置站点动作。
