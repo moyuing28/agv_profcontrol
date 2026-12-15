@@ -57,10 +57,10 @@ namespace ProfControl
         // 反馈锁存到下一次 MoveStage，恢复后的首次状态推进仍可读取完成结果。
         readonly HashSet<TaskInfo> completedStationActions = new HashSet<TaskInfo>();
 
-        void NavigateBusiness(IAgv agv, string mark)
+        bool NavigateBusiness(IAgv agv, string mark)
         {
             if (globalPaused) throw new InvalidOperationException("全局暂停期间禁止下发导航");
-            agv.GoTo(mark);
+            return agv.GoTo(mark)?.Success == true;
         }
 
         // RunningTask/SuspendTask 是集合；路线也可能保留空对象，不能用非 null 判断有导航。
@@ -75,7 +75,7 @@ namespace ProfControl
                 case TaskStatus.GoMove: case TaskStatus.GoDrop: return info.ToMark;
                 case TaskStatus.GoPick: return info.FromMark;
                 case TaskStatus.GoPickEntrance: case TaskStatus.GoPickExit: return info.PickEntranceMark;
-                case TaskStatus.GoDropEntrance: return info.DropEntranceMark;
+                case TaskStatus.GoDropEntrance: case TaskStatus.GoDropExit: return info.DropEntranceMark;
                 case TaskStatus.GoParkingExit: return info.ParkingExitMark;
                 default: return null;
             }

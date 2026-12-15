@@ -139,6 +139,7 @@ namespace ProfControl
                 case TaskStatus.GoDrop: return "进入巷道，前往卸货位";
                 case TaskStatus.Dropping: return "正在卸货";
                 case TaskStatus.Dropped: return "货物已放下，等待续接下一件货物或回家";
+                case TaskStatus.GoDropExit: return "卸货完成，返回卸货巷道入口";
                 case TaskStatus.GoHome: return "搬运已结束，车辆正在返回停车位";
                 case TaskStatus.Finished: return "任务完成，车辆已续单或就位";
                 case TaskStatus.GoMove: return "车辆正在前往指定站点";

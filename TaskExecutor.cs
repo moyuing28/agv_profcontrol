@@ -155,9 +155,27 @@ namespace ProfControl
                             }
                             break;
 
-                        // 卸货完成后不再经过卸货巷道出口，直接续接下一件货物或回家。
                         case TaskStatus.Dropped:
-                            ContinueOrPark(info);
+                            if (info.WorkAgv == null || !info.WorkAgv.IsFree()) break;
+                            if (Arrived(info, info.DropEntranceMark) && !string.IsNullOrEmpty(info.DropEntranceMark))
+                                ContinueOrPark(info);
+                            else if (!string.IsNullOrEmpty(info.DropEntranceMark) &&
+                                NavigateBusiness(info.WorkAgv, info.DropEntranceMark))
+                            {
+                                info.Status = TaskStatus.GoDropExit;
+                                info.StateTime = DateTime.Now;
+                                info.LastWaitReason = null;
+                            }
+                            else
+                            {
+                                info.Status = TaskStatus.NeedsReview;
+                                WaitReason(info, "卸货巷道入口缺失或返回入口的导航未受理，需现场核对");
+                            }
+                            break;
+
+                        case TaskStatus.GoDropExit:
+                            if (Arrived(info, info.DropEntranceMark))
+                                ContinueOrPark(info);
                             break;
 
                         case TaskStatus.GoHome:
@@ -243,7 +261,7 @@ namespace ProfControl
                     return;
                 }
 
-                // 没有可接任务直接回家；车辆仍停在卸货巷道内，等驶出该巷道后再释放卸货巷道锁。
+                // 没有可接任务则从卸货巷道入口回家，确认驶出后再释放卸货巷道锁。
                 previous.Status = TaskStatus.Dropped;
                 if (TryPark(agv))
                 {

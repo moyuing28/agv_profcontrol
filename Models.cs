@@ -27,6 +27,7 @@ namespace ProfControl
             InitPosition,
             GoParkingExit,
             NeedsReview,
+            GoDropExit,
         }
 
         public enum CargoMoveType
