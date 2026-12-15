@@ -78,6 +78,7 @@ namespace ProfControl
                                 }
                                 fromStation.MoveToOtherArea(pickArea, info.WorkAgv, "车");
                                 if (!ValidateCargoOwner(info, info.WorkAgv)) break;
+                                if (!UpdateAgvSize(info, true)) break;
                                 info.Status = TaskStatus.Picked;
                                 PointPickupCompleted(info);
                                 if (info.Status == TaskStatus.NeedsReview) break;
@@ -145,6 +146,7 @@ namespace ProfControl
                                 }
                                 info.WorkAgv.MoveToOtherArea("车", toStation, dropArea);
                                 if (!ValidateCargoOwner(info, toStation)) break;
+                                if (!UpdateAgvSize(info, false)) break;
                                 info.Status = TaskStatus.Dropped;
                                 PointDropoffCompleted(info);
                                 if (!info.PointAction.HasValue || info.PointDropCompleted) info.DropCapacityReserved = false;
@@ -338,6 +340,65 @@ namespace ProfControl
                     .ThenBy(a => a.Name)
                     .FirstOrDefault()
                 : availableAgvs.FirstOrDefault(a => a.Name == info.RequestedAgv);
+        }
+
+        readonly Dictionary<IAgv, (bool PrivateSize, double Width, double Height)> initialAgvSizes =
+            new Dictionary<IAgv, (bool PrivateSize, double Width, double Height)>();
+
+        void CaptureInitialAgvSizes()
+        {
+            foreach (var vehicle in API.Agvs)
+                if (vehicle is Agv agv && !initialAgvSizes.ContainsKey(agv))
+                    initialAgvSizes.Add(agv, (agv.UsePrivateSize, agv.Width, agv.Height));
+        }
+
+        bool UpdateAgvSize(TaskInfo info, bool loaded)
+        {
+            try
+            {
+                var vehicle = info.WorkAgv;
+                var width = vehicle.GetValue<double>("变更后宽度");
+                var length = vehicle.GetValue<double>("变更后长度");
+                if (width == 0 && length == 0) return true;
+                if (vehicle is not Agv agv || !initialAgvSizes.TryGetValue(vehicle, out var initial))
+                    throw new InvalidOperationException("未记录车辆初始尺寸");
+                if (width <= 0 || length <= 0 || !double.IsFinite(width) || !double.IsFinite(length))
+                    throw new InvalidOperationException($"满载尺寸无效：宽={width} 长={length}");
+
+                var before = agv.View.KeyPoint;
+                try
+                {
+                    agv.UsePrivateSize = true;
+                    vehicle.Width = loaded ? width : initial.Width;
+                    vehicle.Height = loaded ? length : initial.Height;
+                    agv.UsePrivateSize = loaded || initial.PrivateSize;
+                }
+                finally
+                {
+                    if (SimulateStationActions)
+                    {
+                        var afterResize = agv.View.KeyPoint;
+                        var dx = before.X - afterResize.X;
+                        var dy = before.Y - afterResize.Y;
+                        if (Math.Abs(dx) > 0.000001 || Math.Abs(dy) > 0.000001)
+                        {
+                            var position = agv.View.Position;
+                            agv.View.Position = new Point(position.X + dx, position.Y + dy);
+                        }
+                    }
+                }
+
+                var after = agv.View.KeyPoint;
+                Tools.trace($"[AGV尺寸] AGV={agv.Name} 载货={loaded} 长={vehicle.Height} 宽={vehicle.Width} " +
+                    $"定位点=({before.X:F6},{before.Y:F6})→({after.X:F6},{after.Y:F6})");
+                return true;
+            }
+            catch (Exception ex) when (!(ex is ThreadInterruptedException))
+            {
+                info.Status = TaskStatus.NeedsReview;
+                WaitReason(info, $"AGV尺寸切换失败：{ex.Message}");
+                return false;
+            }
         }
 
         bool Arrived(TaskInfo info, string mark)

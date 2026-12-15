@@ -180,6 +180,7 @@ namespace ProfControl
 
         public void Main()
         {
+            CaptureInitialAgvSizes();
             Init();
             while (true)
             {
@@ -213,4 +214,3 @@ namespace ProfControl
 
 
 
-                 
