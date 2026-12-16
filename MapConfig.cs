@@ -48,11 +48,34 @@ namespace ProfControl
             return mark != null && stationPocketKeys.TryGetValue(mark, out var key) ? key : null;
         }
 
+        readonly string[] trafficRegions = { "区域01", "区域02", "区域03" };
+
+        string TrafficRegion(string mark)
+        {
+            var matches = trafficRegions.Where(name => CategoryMarks(name).Contains(mark)).ToList();
+            if (matches.Count == 0)
+            {
+                var pocket = GetCargoPocket(GetStationPocketKey(mark));
+                if (pocket != null)
+                    matches = trafficRegions.Where(name => pocket.Stations.Any(s => CategoryMarks(name).Contains(s.Mark))).ToList();
+            }
+            if (matches.Count != 1) throw new InvalidOperationException($"货位 {mark} 的区域配置缺失或重复");
+            return matches[0];
+        }
+
+        string TrafficCheckpoint(string region)
+        {
+            var marks = CategoryMarks(region + "检查点");
+            if (marks.Count != 1) throw new InvalidOperationException(region + "检查点必须配置一个站点");
+            return marks.Single();
+        }
+
         void LoadMapConfiguration()
         {
             if (mapConfigurationLoaded) return;
             var errors = new List<string>();
             var names = new[] { GarageArea, "入口", "agv停放点" }
+                .Concat(trafficRegions).Concat(trafficRegions.Select(name => name + "检查点"))
                 .Concat(GarageDirectionAreas).Concat(巷道子分类名称).Distinct();
             foreach (var name in names)
             {

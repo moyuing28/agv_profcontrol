@@ -84,6 +84,7 @@ namespace ProfControl
             var lane = parkingLanes.FirstOrDefault(l => l.Slots.Contains(ParkingPosition(info.WorkAgv)));
             if (lane == null)
             {
+                if (next == TaskStatus.GoPickEntrance && region01Departure == info.WorkAgv && QueuePickRoad(info)) return;
                 MoveStage(info, target, next);
                 return;
             }
@@ -95,6 +96,16 @@ namespace ProfControl
             Tools.trace($"[停车出库] AGV={info.WorkAgv.Name}, 前往出口={lane.Gate}");
         }
 
+        bool QueuePickRoad(TaskInfo info)
+        {
+            var region = TrafficRegion(info.FromMark);
+            if (region == "区域01") return false;
+            info.CheckpointMark = TrafficCheckpoint(region);
+            info.Status = TaskStatus.WaitPickRoad;
+            info.StateTime = DateTime.Now;
+            return true;
+        }
+
         void FinishParkingExit(TaskInfo info)
         {
             foreach (var lane in parkingLanes.Where(l => l.Owner == info.WorkAgv).ToList())
@@ -102,6 +113,7 @@ namespace ProfControl
             parkedAgvs.Remove(info.WorkAgv);
             // 车已驶出停车区并开始前往取货巷道入口，下一台车此时才允许出库。
             if (ParkingStartToken == info.WorkAgv) ReleaseParkingStartToken("已驶出停车区");
+            if (info.ParkingResumeStatus == TaskStatus.GoPickEntrance && QueuePickRoad(info)) return;
             MoveStage(info, info.ParkingResumeMark, info.ParkingResumeStatus);
         }
 
@@ -158,7 +170,8 @@ namespace ProfControl
                 if (slot == null) continue;
                 lane.Owner = agv;
                 parkingTrips[agv] = new ParkingTrip { Lane = lane, Slot = slot };
-                NavigateBusiness(agv, lane.Gate);
+                if (agv.API.On != lane.Gate && !NavigateBusiness(agv, lane.Gate))
+                    throw new InvalidOperationException("停车入口导航未受理：" + lane.Gate);
                 Tools.trace($"[动态回家] AGV={agv.Name}, 入口={lane.Gate}, 预留停车位={slot}");
                 return true;
             }
@@ -182,6 +195,8 @@ namespace ProfControl
                 if (!agv.IsFree()) continue;
                 if (!trip.Entering && agv.API.On == trip.Lane.Gate)
                 {
+                    var home = TaskInfos.FirstOrDefault(t => t.WorkAgv == agv && t.Status == TaskStatus.GoHome);
+                    if (home != null) ReleaseRoad(home, "到达停车区入口");
                     NavigateBusiness(agv, trip.Slot);
                     trip.Entering = true;
                 }

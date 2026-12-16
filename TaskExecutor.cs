@@ -46,6 +46,19 @@ namespace ProfControl
                             }
                             break;
 
+                        case TaskStatus.WaitPickRoad:
+                            if (info.WorkAgv.IsFree() && AcquireRoad(info))
+                                MoveStage(info, info.CheckpointMark, TaskStatus.GoPickCheckpoint);
+                            break;
+
+                        case TaskStatus.GoPickCheckpoint:
+                            if (Arrived(info, info.CheckpointMark))
+                            {
+                                ReleaseRoad(info, "到达取货检查点");
+                                MoveStage(info, info.PickEntranceMark, TaskStatus.GoPickEntrance);
+                            }
+                            break;
+
                         case TaskStatus.GoPickEntrance:
                             if (Arrived(info, info.PickEntranceMark))
                             {
@@ -108,6 +121,11 @@ namespace ProfControl
                             }
                             break;
 
+                        case TaskStatus.GoDropCheckpoint:
+                            if (Arrived(info, info.CheckpointMark) && DropReady(info) && AcquireRoad(info))
+                                EnterDropPocket(info);
+                            break;
+
                         case TaskStatus.GoDropEntrance:
                             // 到达入口与入口动作完成不是同一时刻，先只确认到达，再由 InitPosition 单独等待完成反馈。
                             if (Arrived(info, info.DropEntranceMark))
@@ -120,14 +138,19 @@ namespace ProfControl
 
                         case TaskStatus.InitPosition:
                             if (StationActionFinished(info) && DropReady(info))
+                            {
                                 MoveStage(info, info.ToMark, "drop", TaskStatus.GoDrop);
-                            Tools.trace("待前往卸车");
+                                if (info.Status == TaskStatus.GoDrop)
+                                    ReleaseRoad(info, "重定位完成，卸货导航已受理");
+                            }
 
                             break;
 
                         case TaskStatus.GoDrop:
                             if (Arrived(info, info.ToMark))
                             {
+                                if (info.ToMark != info.DropEntranceMark)
+                                    ReleaseRoad(info, "到达巷道内卸货位");
                                 info.Status = TaskStatus.Dropping;
                                 info.StateTime = DateTime.Now;
                             }
@@ -147,6 +170,7 @@ namespace ProfControl
                                 info.WorkAgv.MoveToOtherArea("车", toStation, dropArea);
                                 if (!ValidateCargoOwner(info, toStation)) break;
                                 if (!UpdateAgvSize(info, false)) break;
+                                ReleaseRoad(info, "入口卸货完成，已空载");
                                 info.Status = TaskStatus.Dropped;
                                 PointDropoffCompleted(info);
                                 if (!info.PointAction.HasValue || info.PointDropCompleted) info.DropCapacityReserved = false;
@@ -181,7 +205,10 @@ namespace ProfControl
                         case TaskStatus.GoHome:
                             if (!parkingTrips.ContainsKey(info.WorkAgv) && info.WorkAgv.IsFree() &&
                                 parkingLanes.Any(l => l.Slots.Contains(ParkingPosition(info.WorkAgv))))
+                            {
+                                ReleaseRoad(info, "已确认停车完成");
                                 info.Status = TaskStatus.Finished;
+                            }
                             break;
 
                         case TaskStatus.GoParkingExit:
@@ -193,6 +220,11 @@ namespace ProfControl
                 catch (Exception ex) when (info.PointAction.HasValue)
                 {
                     ReviewPointExecution(info, "执行反馈或指令结果不确定，保留资源待核对：" + ex.Message);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException || info.OccupyingRegion01Road && !(ex is ThreadInterruptedException))
+                {
+                    info.Status = TaskStatus.NeedsReview;
+                    WaitReason(info, "保留资源待核对：" + ex.Message);
                 }
                 UpdateAgvView(info);
             }
@@ -209,7 +241,8 @@ namespace ProfControl
 
         }
 
-        // 调用方持有 cargoBatchSync：卸完货即尝试续接下一件货物，直接前往下一取货巷道入口；
+        // 调用方持有 cargoBatchSync，续单派发期间标记从区域01入口出发的车辆。
+        IAgv region01Departure;
         // 没有可接任务时直接回家，旧巷道锁保持到车辆驶出巷道或交接给下一段任务。
         void ContinueOrPark(TaskInfo previous)
         {
@@ -220,6 +253,7 @@ namespace ProfControl
             previous.Status = TaskStatus.Finished;
             try
             {
+                if (TrafficRegion(previous.ToMark) == "区域01") region01Departure = agv;
                 foreach (var id in PendingClearanceBatches.Keys.ToList())
                     ActivateNextClearanceTask(id);
 
@@ -263,6 +297,7 @@ namespace ProfControl
 
                 // 没有可接任务则从卸货巷道入口回家，确认驶出后再释放卸货巷道锁。
                 previous.Status = TaskStatus.Dropped;
+                if (region01Departure == agv && !AcquireRoad(previous)) return;
                 if (TryPark(agv))
                 {
                     if (previous.LockPickPocketKey != previous.LockDropPocketKey)
@@ -272,7 +307,11 @@ namespace ProfControl
                     previous.Status = TaskStatus.GoHome;
                     previous.LastWaitReason = null;
                 }
-                else WaitReason(previous, "没有可接取货任务且停车暂不可用，原地等待停车位");
+                else
+                {
+                    ReleaseRoad(previous, "停车暂不可用，仍在巷道入口");
+                    WaitReason(previous, "没有可接取货任务且停车暂不可用，原地等待停车位");
+                }
             }
             catch (Exception ex)
             {
@@ -285,6 +324,7 @@ namespace ProfControl
                 }
                 WaitReason(previous, "卸货完成后的续单结果不确定，保留原巷道锁，需核对：" + ex.Message);
             }
+            finally { region01Departure = null; }
         }
 
 
@@ -602,10 +642,42 @@ namespace ProfControl
             MoveStage(info, mark, status);
         }
 
+        bool AcquireRoad(TaskInfo info)
+        {
+            if (info.OccupyingRegion01Road) return true;
+            var owner = TaskInfos.FirstOrDefault(t => t.OccupyingRegion01Road);
+            if (owner != null)
+            {
+                WaitReason(info, $"区域01公共道路由 {owner.WorkAgv?.Name} 占用");
+                return false;
+            }
+            info.OccupyingRegion01Road = true;
+            Tools.trace($"[区域01道路] AGV={info.WorkAgv.Name} 获得通行权，当前站={info.WorkAgv.API.On}");
+            return true;
+        }
+
+        void ReleaseRoad(TaskInfo info, string reason)
+        {
+            if (!info.OccupyingRegion01Road) return;
+            info.OccupyingRegion01Road = false;
+            Tools.trace($"[区域01道路] AGV={info.WorkAgv.Name} 释放：{reason}");
+        }
+
+        void MoveToDrop(TaskInfo info)
+        {
+            if (TrafficRegion(info.ToMark) != "区域01" || TrafficRegion(info.FromMark) == "区域01")
+            {
+                EnterDropPocket(info);
+                return;
+            }
+            info.CheckpointMark = TrafficCheckpoint("区域01");
+            MoveStage(info, info.CheckpointMark, TaskStatus.GoDropCheckpoint);
+        }
+
         // 入口（最外侧库位）及入口往内第一个库位直接下发 drop；更深处库位仍先做入口检测。
         // 实机 detectObject 完成后车辆会自动前移到下一坐标，入口往内第二个库位再走
         // detectObject → 导航会与自动前移叠加，因此与入口库位一样直接 drop。
-        void MoveToDrop(TaskInfo info)
+        void EnterDropPocket(TaskInfo info)
         {
             if (DirectDropFromEntrance(info))
                 MoveStage(info, info.ToMark, "drop", TaskStatus.GoDrop);
@@ -632,7 +704,13 @@ namespace ProfControl
                 return;
             }
             completedStationActions.Remove(info);
-            NavigateBusiness(info.WorkAgv, mark);
+            if (info.OccupyingRegion01Road || status == TaskStatus.GoDropCheckpoint)
+            {
+                var checkpoint = status == TaskStatus.GoDropCheckpoint || status == TaskStatus.GoPickCheckpoint;
+                if (!(checkpoint && Arrived(info, mark)) && !NavigateBusiness(info.WorkAgv, mark))
+                    throw new InvalidOperationException($"导航未受理，目标站={mark}");
+            }
+            else NavigateBusiness(info.WorkAgv, mark);
             info.Status = status;
             info.LastWaitReason = null;
             info.StateTime = DateTime.Now;

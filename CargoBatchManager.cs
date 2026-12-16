@@ -129,6 +129,9 @@ namespace ProfControl
             {
                 case TaskStatus.None: return "等待派车";
                 case TaskStatus.GoParkingExit: return "车辆正在驶出停车区";
+                case TaskStatus.GoDropCheckpoint: return "前往卸货检查点或等待公共道路";
+                case TaskStatus.WaitPickRoad: return "等待驶出区域01公共道路";
+                case TaskStatus.GoPickCheckpoint: return "前往取货区域检查点";
                 case TaskStatus.GoPickEntrance: return "前往取货巷道入口";
                 case TaskStatus.GoPick: return "进入巷道，前往取货位";
                 case TaskStatus.Picking: return "正在取货";

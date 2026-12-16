@@ -28,6 +28,9 @@ namespace ProfControl
             GoParkingExit,
             NeedsReview,
             GoDropExit,
+            GoDropCheckpoint,
+            GoPickCheckpoint,
+            WaitPickRoad,
         }
 
         public enum CargoMoveType
@@ -307,6 +310,8 @@ namespace ProfControl
             public bool DropCapacityReserved { get; set; }
             public string PickEntranceMark { get; set; }
             public string DropEntranceMark { get; set; }
+            public string CheckpointMark { get; set; }
+            public bool OccupyingRegion01Road { get; set; }
             public bool SamePocket { get; set; }
             public string LastWaitReason { get; set; }
             public IAgv WorkAgv { get; set; }

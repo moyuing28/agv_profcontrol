@@ -168,10 +168,18 @@ else
 
 ```text
 派车 → GoParkingExit（如适用）
+→ WaitPickRoad → GoPickCheckpoint（从区域01续单或停车出库去区域02/03时）
 → GoPickEntrance → GoPick → Picking → Picked
-→ GoPickExit → GoDropEntrance → InitPosition → GoDrop → Dropping → Dropped
+→ GoPickExit → GoDropCheckpoint（跨区去区域01时）→ GoDropEntrance → InitPosition
+→ GoDrop → Dropping → Dropped → GoDropExit（卸货位不是入口时）
 → 成功续单后 Finished，或 GoHome → 停车完成后 Finished
 ```
+
+区域01公共道路与巷道锁分开管理，四条巷道内可同时作业。启动时读取地图子分类 `区域01`、`区域02`、`区域03`，货位未标注时按同巷道其他站点推断。每个区域的同名“检查点”子分类只配一个站点，例如 `区域01检查点` 为 31，`区域02检查点` 和 `区域03检查点` 均为 64。编号不写死，修改后重新加载项目。
+
+- 进场：允许多车先导航到区域01检查点。到站、卸货准入通过并取得通行权后才去入口。入口重定位完成且卸货 GoTo 受理后立即释放，不等实际移动。直接卸货时，入口内第一位到站释放，入口位卸货并恢复空载尺寸后释放。
+- 出场：空载返回巷道入口不占公共道路。续单去区域02/03时，在入口等同一通行权，到取货区域检查点释放。回停车区时到停车入口释放。
+- 日志查 `[区域01道路]`。导航受理不代表车辆已离开入口，脚本互斥不替代实机防碰撞。遇到持权车辆异常进入 `NeedsReview`，先核对现场及导航任务再恢复。
 
 项目保留现有物理执行流程：取货后仍需驶到源入口才登记延迟解锁，不采用仿真器的“Pickup 完成即解源锁”。锁释放统一至少延迟 1 秒，实际释放受每秒轮询影响。目标锁在取货完成后的卸货准入阶段申请。
 

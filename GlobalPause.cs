@@ -77,6 +77,7 @@ namespace ProfControl
                 case TaskStatus.GoPickEntrance: case TaskStatus.GoPickExit: return info.PickEntranceMark;
                 case TaskStatus.GoDropEntrance: case TaskStatus.GoDropExit: return info.DropEntranceMark;
                 case TaskStatus.GoParkingExit: return info.ParkingExitMark;
+                case TaskStatus.GoPickCheckpoint: case TaskStatus.GoDropCheckpoint: return info.CheckpointMark;
                 default: return null;
             }
         }

@@ -254,6 +254,7 @@ namespace ProfControl
                 ((r.CargoName == cargoName && r.CargoTag == cargoTag) || r.FromMark == mark)) ||
                 TaskInfos.Any(t => t.Status != TaskStatus.Finished &&
                     (t.Status == TaskStatus.None || t.Status == TaskStatus.GoPickEntrance ||
+                     t.Status == TaskStatus.WaitPickRoad || t.Status == TaskStatus.GoPickCheckpoint ||
                      t.Status == TaskStatus.GoPick || t.Status == TaskStatus.Picking || t.Status == TaskStatus.NeedsReview) &&
                     ((t.CargoName == cargoName && t.CargoTag == cargoTag) || t.FromMark == mark));
         }
